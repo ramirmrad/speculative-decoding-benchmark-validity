@@ -1,6 +1,12 @@
 \documentclass{article}
 
 \usepackage[final]{neurips_2024}
+% Front matter only: this paper was not published at NeurIPS. Suppress the
+% style's first-page footer ("38th Conference on Neural Information Processing
+% Systems (NeurIPS 2024).") so the PDF does not imply a venue.
+\makeatletter
+\renewcommand{\@notice}{}
+\makeatother
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
@@ -15,6 +21,15 @@
 \usepackage{multirow}
 \usepackage{caption}
 \usepackage{subcaption}
+
+% Build setup: figures live in ../results/ relative to paper/.
+\graphicspath{{../}}
+\hypersetup{
+  pdftitle={Does Speculative Decoding Affect Measurement Validity? A Paired Item-Level Analysis of Benchmark Stability Under Decoding Perturbations},
+  pdfauthor={Rami Ratl Mrad},
+  pdfsubject={},
+  pdfkeywords={}
+}
 
 \title{Does Speculative Decoding Affect Measurement Validity?\\
 A Paired Item-Level Analysis of Benchmark Stability Under Decoding Perturbations}
