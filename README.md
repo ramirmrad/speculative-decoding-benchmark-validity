@@ -1,163 +1,117 @@
-# Inference Method as a Measurement Facet: Benchmark Validity Under Speculative Decoding
+# Does Speculative Decoding Affect Measurement Validity?
 
-**CS 321M Final Project — Rami Ratl Mrad — Stanford University**
+A paired, item-level study of whether exact and approximate speculative decoding change LLM benchmark scores on MMLU, HellaSwag and GSM8K, with decoding temperature as a positive control.
 
-This repository contains all code, pre-collected logit caches, result CSVs, and figures for the paper *Inference Method as a Measurement Facet: Benchmark Validity Under Speculative Decoding*. The project studies whether speculative decoding introduces construct-irrelevant measurement variance in LLM benchmark scores, using a logit-replay design across 500 MMLU items, 500 HellaSwag items, and 200 GSM8K items for two draft–target model pairs.
+Paper: [`paper/writeup.pdf`](paper/writeup.pdf)
 
----
+## TL;DR
 
-## Repository Structure
+Target and draft logits were collected once per item and then replayed offline under each decoding condition, so every comparison is paired on the same items. There are two model pairs (Qwen2.5-0.5B → Qwen2.5-7B, Llama-3.2-1B → Llama-3.1-8B), all base models.
+
+On MMLU and HellaSwag (500 observed items each), approximate speculative decoding changed the decoded answer token on 13–25% of items. Most of those changes cancelled out: accuracy moved by at most 4.2 pp, and no approximate-speculation condition was significant after Bonferroni correction. Raising the replay temperature to T=1.5 lowered accuracy by 12.4–21.4 pp, and all four of those drops were Bonferroni-significant.
+
+![Max |accuracy change| vs baseline, speculation vs temperature](results/fig_spec_vs_temperature_positive_control.png)
+
+*Largest absolute accuracy change vs. baseline across the approximate-speculation conditions (α ∈ {0.6, 0.7, 0.8, 0.9}) and the temperature conditions (T ∈ {0.3, 0.5, 0.7, 1.0, 1.5}). Bars are the mean over the two model pairs. Whiskers are seaborn's default bootstrap over those two values, so they show the spread between pairs, not a confidence interval. The GSM8K bars use the 200-row resample of 20 observed items (see the caveats). Rendered from `results/fig_spec_vs_temperature_positive_control.pdf`, which the "Cell 9 — Final Measurement Validity Diagnostics" cell of `analysis.ipynb` produces. This is Figure 2 in the paper.*
+
+| Model pair | Benchmark | Baseline acc. | Answer-token change rate, approx. spec. | Max \|Δacc\|, approx. spec. (min p<sub>Bonf</sub>) | Δacc at T=1.5 (p<sub>Bonf</sub>) |
+|---|---|---|---|---|---|
+| Llama-3.2-1B → Llama-3.1-8B | MMLU | 0.558 | 0.182–0.234 | 0.028 (1.0) | −0.124 (4.1e-4) |
+| Llama-3.2-1B → Llama-3.1-8B | HellaSwag | 0.660 | 0.230–0.246 | 0.028 (1.0) | −0.214 (1.9e-12) |
+| Qwen2.5-0.5B → Qwen2.5-7B | MMLU | 0.658 | 0.164–0.200 | 0.042 (0.63) | −0.156 (3.2e-7) |
+| Qwen2.5-0.5B → Qwen2.5-7B | HellaSwag | 0.770 | 0.128–0.140 | 0.030 (1.0) | −0.196 (1.5e-14) |
+
+Sources: `results/accuracy_gaps.csv`, `results/spec_threshold_curve.csv`, `results/a1_mcnemar_final.csv`. All three regenerate from the cached logits (see [How to reproduce](#how-to-reproduce)). p-values are from McNemar tests against baseline A, Bonferroni-corrected by multiplying by 60 (6 model-benchmark cells × 10 conditions).
+
+### Caveats
+
+- **GSM8K has 20 observed items, not 200.** The GSM8K caches contain 20 problems. The paper's "200 projected item evaluations" are 200 rows drawn with replacement from those 20 items (`results/gsm8k_projected_200.csv`), and the GSM8K statistics in the paper are computed on that resample. Duplicating items inflates the effective sample size. The paper's one significant speculative-decoding result is Llama GSM8K at α ≤ 0.80: −8.5 pp, p<sub>Bonf</sub> = 0.00092 (17 discordant pairs in the resample). On the 20 observed items it is 3/20 → 1/20 correct, with 2 discordant pairs and an exact McNemar p = 0.5, which is not significant. Read GSM8K as a 20-item pilot.
+- **Exact speculation (condition B) is identical to baseline by construction.** The replay reuses the baseline token sequence for B and computes only acceptance statistics. So b = c = 0 and p = 1.0 is a consistency check, not an empirical test of the distribution-preservation guarantee.
+- **Single run.** Each model-benchmark pair has one sampled generation at T=0.7, so all inference is over items. The temperature-accuracy Pearson correlations in the paper (r ≈ −0.97 to −1.00) are each computed over 5 temperature points.
+
+## Quickstart
+
+Requires Python 3.12. No GPU is needed.
+
+```bash
+git clone https://github.com/ramirmrad/speculative-decoding-benchmark-validity.git
+cd speculative-decoding-benchmark-validity
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+huggingface-cli login        # the Llama tokenizers are gated; accept the Llama 3.1/3.2 licenses first
+jupyter nbconvert --to notebook --execute analysis.ipynb --output analysis.executed.ipynb
+```
+
+This replays the cached logits and rewrites every CSV and figure in `results/`. A full run of the notebook took 286 s on an Apple M2 CPU. On first run it downloads the MMLU, HellaSwag and GSM8K evaluation splits and four tokenizers from Hugging Face. Scoring needs the tokenizers to decode token ids. No model weights are downloaded.
+
+## Repository layout
 
 ```
 .
-├── code_submission.ipynb          # Main analysis notebook (end-to-end reproduction)
-├── writeup.tex              # LaTeX source for the final manuscript
-├── proposal.tex             # LaTeX source for the pre-analysis plan
-├── results/                 # All output CSVs and figures (pre-computed)
-│   ├── a1_summary_final.csv          # Accuracy by condition (Analysis 1)
-│   ├── a1_mcnemar_final.csv          # McNemar test results with Bonferroni correction
-│   ├── a2_gtheory_final.csv          # G-theory variance components (Analysis 2)
-│   ├── a4_construct_final.csv        # Construct-level accuracy changes (Analysis 3)
-│   ├── condition_impact.csv          # Per-condition accuracy, flip rate, token change rate
-│   ├── mechanism_diagnostics.csv     # Per-item logit statistics (entropy, JS div, etc.)
-│   ├── mechanism_flip_associations.csv # Point-biserial correlations: predictors vs flips
-│   ├── score_flips.csv               # Item-level score flip indicators
-│   ├── accuracy_gaps.csv             # Target vs draft accuracy gaps
-│   ├── temp_correlations.csv         # Temperature–accuracy Pearson correlations
-│   ├── temp_gtheory.csv              # G-theory for the temperature facet
-│   ├── acceptance_rate_data.csv      # Regression inputs (Analysis 4)
-│   ├── reg_model1.csv / reg_model2.csv / reg_model3.csv  # OLS regression outputs
-│   ├── fig_spec_threshold_validity.pdf       # Figure: spec threshold effects
-│   ├── fig_spec_vs_temperature_positive_control.pdf  # Figure: spec vs temperature
-│   ├── fig_mechanism_flip_predictors.pdf     # Figure: mechanism heatmaps
-│   ├── fig_temp_accuracy_curve.pdf           # Figure: temperature accuracy curves
-│   ├── fig_temp_gtheory.pdf                  # Figure: temperature G-theory
-│   ├── fig1_accuracy_comparison.pdf          # Figure: accuracy by condition
-│   ├── fig2_gtheory_comparison.pdf           # Figure: G-theory bar chart
-│   └── fig4_construct_comparison.pdf         # Figure: construct stability
-└── cache/
-    └── logits/              # Pre-collected .npz logit caches (one per model × benchmark)
+├── analysis.ipynb          # the notebook that produced results/: replay, scoring, all analyses and figures
+├── requirements.txt        # pinned dependencies
+├── cache/logits/           # cached top-100 logprobs per generation step (10.8 MB, see below)
+├── results/                # CSVs and figure PDFs written by analysis.ipynb, plus the README figure PNG
+├── paper/
+│   ├── writeup.tex         # paper source
+│   ├── writeup.pdf         # compiled paper
+│   └── neurips_2024.sty    # LaTeX style file needed to build
+├── archive/
+│   └── notebook_rewrite_unverified.ipynb   # partial rewrite of analysis.ipynb; does not reproduce results/
+└── LICENSE
 ```
 
----
+**`cache/logits/`** has 28 `.npz` files, 10.8 MB in total, named `{model}__{benchmark}__run{k}.npz`. Each holds `item_ids`, `gen_ids` (tokens sampled at T=0.7), and `topk_ids`/`topk_logprobs` (top-100 log-softmax values at T=0.7 for each generated step):
 
-## Environment Setup
+- MMLU and HellaSwag: 500 items, one step each (the answer-letter token after `Answer:`).
+- GSM8K: 20 items, up to 256 steps each.
 
-**Python version:** 3.10+
+The analysis reads only the 12 `run0` files (7.4 MB). The `run1` and `run2` files are not independent repeats: the MMLU `run1`/`run2` files are byte-identical copies of `run0`, and the HellaSwag `run1`/`run2` files are identical to each other but differ from `run0`. Like the MMLU `run0` files, they use an older file layout: no `cache_version` and an extra `answer_logprobs` field.
 
-Install all dependencies with:
+**Commit history.** The early history is noisy: web-upload commits ("Add files via upload", "Create t", "rename"). It has been left as is.
+
+## How to reproduce
+
+### Analysis from cached logits (CPU)
+
+Run `analysis.ipynb` as in the quickstart, with `RUN_LOGIT_COLLECTION = False` (the default). Which cell writes which file:
+
+| Notebook cell | Outputs in `results/` |
+|---|---|
+| main condition loop (after "Cell 6 — Scoring") | `raw_results.csv`, `draft_standalone.csv`, `accuracy_gaps.csv` |
+| Cell 8 — Build Final Analysis Dataset | `analysis_dataset.csv`, `full_observed_mmlu_hellaswag.csv`, `gsm8k_projected_200.csv` |
+| Cell 9 — Final Measurement Validity Diagnostics | `condition_impact.csv`, `spec_threshold_curve.csv`, `spec_vs_temperature_positive_control.csv`, `mechanism_diagnostics.csv`, `mechanism_flip_associations.csv`, `score_flips.csv`, `score_flip_mechanisms.csv`, `fig_spec_threshold_validity.pdf`, `fig_spec_vs_temperature_positive_control.pdf`, `fig_mechanism_flip_predictors.pdf` |
+| Cell 8b — Temperature Sensitivity Analysis | `temp_correlations.csv`, `temp_gtheory.csv`, `temp_spec_agreement.csv`, `thermal_instability.csv`, `fig_temp_accuracy_curve.pdf`, `fig_temp_gtheory.pdf` |
+| Cell 10 — Final Dataset Audit | `gsm8k_projected_ci_summary.csv` |
+| Cell 11 — Analysis 1 (McNemar) | `a1_summary_final.csv`, `a1_mcnemar_final.csv`, `fig1_accuracy_comparison.pdf` |
+| Cell 12 — Analysis 2 (variance decomposition) | `a2_gtheory_final.csv`, `fig2_gtheory_comparison.pdf` |
+| Cell 13 — IRT/DIF (skipped, N_RUNS=1) | `a3_dif_skipped.csv` (empty) |
+| Cell 14 — Analysis 4 (construct stability) | `a4_construct_final.csv`, `fig4_construct_comparison.pdf` |
+| Cell 14 — Analysis 6 (acceptance-rate regression) | `acceptance_rate_data.csv`, `reg_model1.csv`, `reg_model2.csv`, `reg_model3.csv`, `fig6_acceptance_moderation.pdf`, `fig6b_gap_vs_slope.pdf` |
+
+Verified on 2026-12-09: a run from the committed caches regenerated all 27 CSVs. 15 were byte-identical to the committed files, 11 matched to within 3e-10 (floating-point noise), and `a3_dif_skipped.csv` is an empty placeholder.
+
+### Logit collection (GPU, optional)
+
+Set `RUN_LOGIT_COLLECTION = True` in the logit-collection cell ("Cell 4"). It runs the four base models (`Qwen/Qwen2.5-0.5B`, `Qwen/Qwen2.5-7B`, `meta-llama/Llama-3.2-1B`, `meta-llama/Llama-3.1-8B`) in fp16 and writes new `.npz` files. Caches with the current `cache_version` are skipped. Caches without one are treated as stale, deleted and re-collected, and this covers all the committed MMLU caches. Back up `cache/logits/` before enabling collection. The paper reports an NVIDIA L4. This step was not re-run for this release.
+
+### Building the paper
 
 ```bash
-pip install transformers accelerate datasets torch numpy scipy pandas \
-            matplotlib seaborn tqdm statsmodels scikit-learn
+cd paper && latexmk -pdf writeup.tex
 ```
 
-Or, to install from within the notebook, run **§ 0** (the first code cell), which calls `pip install` automatically.
+Figures are read from `../results/`.
 
-**No GPU is required to reproduce the analysis.** GPU is only needed if you wish to re-collect the logit caches from scratch (see Stage 1 below).
+## Credits
 
----
+Rami Ratl Mrad, Stanford University, 2026. Solo work: study design, logit collection, replay simulator, analysis and paper.
 
-## Reproducing the Results
+Third-party material:
+- `paper/neurips_2024.sty`: the NeurIPS 2024 LaTeX style file, used for layout only. The paper was not published at NeurIPS, and the venue footer is suppressed.
+- Benchmarks loaded from Hugging Face: [`cais/mmlu`](https://huggingface.co/datasets/cais/mmlu), [`Rowan/hellaswag`](https://huggingface.co/datasets/Rowan/hellaswag), [`openai/gsm8k`](https://huggingface.co/datasets/openai/gsm8k).
+- Models: Qwen2.5 (Qwen team) and Llama 3.1/3.2 (Meta), used under their respective licenses.
 
-Reproduction has two stages. **Stage 2 alone is sufficient to reproduce all reported results and figures** using the pre-collected logit caches provided in `cache/logits/`.
+## License
 
-### Stage 1 — Logit Collection (optional, GPU required)
-
-This stage generates the `.npz` logit caches by running forward passes through the draft and target models on each benchmark item.
-
-**Requirements:**
-- NVIDIA GPU (the paper used an L4)
-- HuggingFace access token for the Llama models (`meta-llama/Llama-3.2-1B-Instruct` and `meta-llama/Llama-3.1-8B-Instruct`)
-
-**Steps:**
-1. Log in to HuggingFace: `huggingface-cli login`
-2. Open `code_submission.ipynb`
-3. In **§ 1 (Configuration)**, set `RUN_LOGIT_COLLECTION = True`
-4. Run all cells in order
-
-Logit collection writes `.npz` files to `cache/logits/`. Expected runtime: **~2–4 hours** per model pair on an L4 GPU across all three benchmarks.
-
-### Stage 2 — Analysis (no GPU required)
-
-This stage replays the saved logits, runs all decoding simulations, and regenerates all CSVs and figures.
-
-**Steps:**
-1. Open `code_submission.ipynb`
-2. Ensure `RUN_LOGIT_COLLECTION = False` in **§ 1** (this is the default)
-3. Run all cells in order from top to bottom
-
-All outputs are written to `results/`. **Expected runtime: ~5–15 minutes** on a standard laptop CPU.
-
-### Quickstart (analysis only, small-scale check)
-
-To verify the pipeline runs correctly without waiting for the full analysis, set the following in **§ 1**:
-
-```python
-N_GSM8K = 20    # reduce from 200
-N_FULL  = 50    # reduce from 500
-```
-
-Then run all cells. This uses only 20 GSM8K and 50 MMLU/HellaSwag items and completes in under a minute. Note that results will differ from the paper; restore the original values to reproduce reported numbers.
-
----
-
-## Which Cells Produce Which Outputs
-
-| Notebook section | Key outputs |
-|---|---|
-| § 5 (Simulation) | `raw_results.csv`, `draft_standalone.csv`, `accuracy_gaps.csv` |
-| § 6 (Analysis Dataset) | `analysis_dataset.csv`, `condition_impact.csv`, `a1_summary_final.csv` |
-| § 7 (Validity Diagnostics) | `mechanism_diagnostics.csv`, `score_flips.csv`, `mechanism_flip_associations.csv`, `fig_spec_threshold_validity.pdf`, `fig_spec_vs_temperature_positive_control.pdf`, `fig_mechanism_flip_predictors.pdf` |
-| § 8 (Temperature) | `temp_correlations.csv`, `temp_gtheory.csv`, `fig_temp_accuracy_curve.pdf`, `fig_temp_gtheory.pdf` |
-| § 9 (Analysis 1) | `a1_mcnemar_final.csv`, `fig1_accuracy_comparison.pdf` |
-| § 10 (Analysis 2) | `a2_gtheory_final.csv`, `fig2_gtheory_comparison.pdf` |
-| § 11 (Analysis 3) | `a4_construct_final.csv`, `fig4_construct_comparison.pdf` |
-| § 12 (Analysis 4) | `acceptance_rate_data.csv`, `reg_model1.csv`, `reg_model2.csv`, `fig6_acceptance_moderation.pdf` |
-
----
-
-## Datasets
-
-All benchmark data is loaded automatically from HuggingFace Datasets at runtime:
-
-| Benchmark | HuggingFace ID | Split | Items used |
-|---|---|---|---|
-| MMLU | [`cais/mmlu`](https://huggingface.co/datasets/cais/mmlu) | `test` | 500 |
-| HellaSwag | [`Rowan/hellaswag`](https://huggingface.co/datasets/Rowan/hellaswag) | `validation` | 500 |
-| GSM8K | [`openai/gsm8k`](https://huggingface.co/datasets/openai/gsm8k) | `test` | 200 |
-
-No manual data download is required.
-
----
-
-## Models
-
-| Role | Model | HuggingFace ID |
-|---|---|---|
-| Draft | Qwen2.5-0.5B | [`Qwen/Qwen2.5-0.5B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) |
-| Target | Qwen2.5-7B | [`Qwen/Qwen2.5-7B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) |
-| Draft | Llama-3.2-1B | [`meta-llama/Llama-3.2-1B-Instruct`](https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct) |
-| Target | Llama-3.1-8B | [`meta-llama/Llama-3.1-8B-Instruct`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) |
-
-Models are downloaded automatically by HuggingFace Transformers during logit collection. The Llama models require accepting the Meta license on HuggingFace and logging in with `huggingface-cli login`.
-
----
-
-## Computational Requirements
-
-| Stage | Hardware | Estimated Runtime |
-|---|---|---|
-| Logit collection (Stage 1) | GPU recommended (paper: NVIDIA L4, 24 GB VRAM) | ~2–4 hours per model pair |
-| Analysis & figures (Stage 2) | CPU only | ~5–15 minutes |
-
-The `cache/logits/` directory contains pre-collected `.npz` files so that Stage 2 can be run without GPU access.
-
----
-
-## Reproducibility Notes
-
-- All random seeds are fixed: `SEED = 42` (Python, NumPy, PyTorch).
-- All stochastic processes (item shuffling, token sampling, simulation RNGs) use `SEED`-derived seeds documented in § 1 of the notebook.
-- The `results/` directory contains pre-computed CSVs and figures. Running Stage 2 will overwrite them with identical values.
-- Floating-point results may differ by ±1 ULP across hardware/OS due to non-associative floating-point arithmetic, but all reported statistics (accuracies, p-values, correlation coefficients) should match to at least 3 significant figures.
+Code: MIT (see [`LICENSE`](LICENSE)). Benchmarks, models and the NeurIPS style file keep their own licenses.
