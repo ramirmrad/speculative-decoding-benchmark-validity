@@ -14,14 +14,16 @@ On MMLU and HellaSwag (500 observed items each), approximate speculative decodin
 
 *Largest absolute accuracy change vs. baseline across the approximate-speculation conditions (α ∈ {0.6, 0.7, 0.8, 0.9}) and the temperature conditions (T ∈ {0.3, 0.5, 0.7, 1.0, 1.5}). Bars are the mean over the two model pairs. Whiskers are seaborn's default bootstrap over those two values, so they show the spread between pairs, not a confidence interval. Rendered from `results/fig_spec_vs_temperature_positive_control.pdf`, which the "Cell 9 — Final Measurement Validity Diagnostics" cell of `analysis.ipynb` produces. This is Figure 2 in the paper.*
 
-| Model pair | Benchmark | Baseline acc. | Answer-token change rate, approx. spec. | Max \|Δacc\|, approx. spec. (min p<sub>Bonf</sub>) | Δacc at T=1.5 (p<sub>Bonf</sub>) |
+| Model pair | Benchmark | Baseline acc. | Token change rate, approx. spec. | Max \|Δacc\|, approx. spec. (min p<sub>Bonf</sub>) | Δacc at T=1.5 (p<sub>Bonf</sub>) |
 |---|---|---|---|---|---|
 | Llama-3.2-1B → Llama-3.1-8B | MMLU | 0.558 | 0.182–0.234 | 0.028 (1.0) | −0.124 (4.1e-4) |
 | Llama-3.2-1B → Llama-3.1-8B | HellaSwag | 0.660 | 0.230–0.246 | 0.028 (1.0) | −0.214 (1.9e-12) |
+| Llama-3.2-1B → Llama-3.1-8B | GSM8K | 0.145 | 1.000 | 0.085 (9.2e-4) | −0.125 (9.5e-5) |
 | Qwen2.5-0.5B → Qwen2.5-7B | MMLU | 0.658 | 0.164–0.200 | 0.042 (0.63) | −0.156 (3.2e-7) |
 | Qwen2.5-0.5B → Qwen2.5-7B | HellaSwag | 0.770 | 0.128–0.140 | 0.030 (1.0) | −0.196 (1.5e-14) |
+| Qwen2.5-0.5B → Qwen2.5-7B | GSM8K | 0.295 | 1.000 | 0.045 (0.23) | −0.045 (0.23) |
 
-Sources: `results/accuracy_gaps.csv`, `results/spec_threshold_curve.csv`, `results/a1_mcnemar_final.csv`. All three regenerate from the cached logits (see [How to reproduce](#how-to-reproduce)). p-values are from McNemar tests against baseline A, Bonferroni-corrected by multiplying by 60 (6 model-benchmark cells × 10 conditions).
+Sources: `results/spec_threshold_curve.csv` and `results/a1_mcnemar_final.csv`. Both regenerate from the cached logits (see [How to reproduce](#how-to-reproduce)). p-values are from McNemar tests against baseline A, Bonferroni-corrected by multiplying by 60 (6 model-benchmark cells × 10 conditions). Token change rate is the share of items whose generated token sequence differs from baseline. For MMLU and HellaSwag that sequence is the single answer token; for GSM8K it is the full generated solution.
 
 ## Quickstart
 
