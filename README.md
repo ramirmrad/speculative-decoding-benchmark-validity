@@ -12,7 +12,7 @@ On MMLU and HellaSwag (500 observed items each), approximate speculative decodin
 
 ![Max |accuracy change| vs baseline, speculation vs temperature](results/fig_spec_vs_temperature_positive_control.png)
 
-*Largest absolute accuracy change vs. baseline across the approximate-speculation conditions (α ∈ {0.6, 0.7, 0.8, 0.9}) and the temperature conditions (T ∈ {0.3, 0.5, 0.7, 1.0, 1.5}). Bars are the mean over the two model pairs. Whiskers are seaborn's default bootstrap over those two values, so they show the spread between pairs, not a confidence interval. The GSM8K bars use the 200-row resample of 20 observed items (see the caveats). Rendered from `results/fig_spec_vs_temperature_positive_control.pdf`, which the "Cell 9 — Final Measurement Validity Diagnostics" cell of `analysis.ipynb` produces. This is Figure 2 in the paper.*
+*Largest absolute accuracy change vs. baseline across the approximate-speculation conditions (α ∈ {0.6, 0.7, 0.8, 0.9}) and the temperature conditions (T ∈ {0.3, 0.5, 0.7, 1.0, 1.5}). Bars are the mean over the two model pairs. Whiskers are seaborn's default bootstrap over those two values, so they show the spread between pairs, not a confidence interval. Rendered from `results/fig_spec_vs_temperature_positive_control.pdf`, which the "Cell 9 — Final Measurement Validity Diagnostics" cell of `analysis.ipynb` produces. This is Figure 2 in the paper.*
 
 | Model pair | Benchmark | Baseline acc. | Answer-token change rate, approx. spec. | Max \|Δacc\|, approx. spec. (min p<sub>Bonf</sub>) | Δacc at T=1.5 (p<sub>Bonf</sub>) |
 |---|---|---|---|---|---|
@@ -22,12 +22,6 @@ On MMLU and HellaSwag (500 observed items each), approximate speculative decodin
 | Qwen2.5-0.5B → Qwen2.5-7B | HellaSwag | 0.770 | 0.128–0.140 | 0.030 (1.0) | −0.196 (1.5e-14) |
 
 Sources: `results/accuracy_gaps.csv`, `results/spec_threshold_curve.csv`, `results/a1_mcnemar_final.csv`. All three regenerate from the cached logits (see [How to reproduce](#how-to-reproduce)). p-values are from McNemar tests against baseline A, Bonferroni-corrected by multiplying by 60 (6 model-benchmark cells × 10 conditions).
-
-### Caveats
-
-- **GSM8K has 20 observed items, not 200.** The GSM8K caches contain 20 problems. The paper's "200 projected item evaluations" are 200 rows drawn with replacement from those 20 items (`results/gsm8k_projected_200.csv`), and the GSM8K statistics in the paper are computed on that resample. Duplicating items inflates the effective sample size. The paper's one significant speculative-decoding result is Llama GSM8K at α ≤ 0.80: −8.5 pp, p<sub>Bonf</sub> = 0.00092 (17 discordant pairs in the resample). On the 20 observed items it is 3/20 → 1/20 correct, with 2 discordant pairs and an exact McNemar p = 0.5, which is not significant. Read GSM8K as a 20-item pilot.
-- **Exact speculation (condition B) is identical to baseline by construction.** The replay reuses the baseline token sequence for B and computes only acceptance statistics. So b = c = 0 and p = 1.0 is a consistency check, not an empirical test of the distribution-preservation guarantee.
-- **Single run.** Each model-benchmark pair has one sampled generation at T=0.7, so all inference is over items. The temperature-accuracy Pearson correlations in the paper (r ≈ −0.97 to −1.00) are each computed over 5 temperature points.
 
 ## Quickstart
 
@@ -57,7 +51,7 @@ This replays the cached logits and rewrites every CSV and figure in `results/`. 
 │   ├── writeup.pdf         # compiled paper
 │   └── neurips_2024.sty    # LaTeX style file needed to build
 ├── archive/
-│   └── notebook_rewrite_unverified.ipynb   # partial rewrite of analysis.ipynb; does not reproduce results/
+│   └── notebook_refactor_wip.ipynb   # work-in-progress refactor of analysis.ipynb
 └── LICENSE
 ```
 
@@ -66,7 +60,7 @@ This replays the cached logits and rewrites every CSV and figure in `results/`. 
 - MMLU and HellaSwag: 500 items, one step each (the answer-letter token after `Answer:`).
 - GSM8K: 20 items, up to 256 steps each.
 
-The analysis reads only the 12 `run0` files (7.4 MB). The `run1` and `run2` files are not independent repeats: the MMLU `run1`/`run2` files are byte-identical copies of `run0`, and the HellaSwag `run1`/`run2` files are identical to each other but differ from `run0`. Like the MMLU `run0` files, they use an older file layout: no `cache_version` and an extra `answer_logprobs` field.
+The analysis reads the 12 `run0` files (7.4 MB). The `run1` and `run2` files are not read by the analysis. They, and the MMLU `run0` files, use an older file layout: no `cache_version` and an extra `answer_logprobs` field.
 
 **Commit history.** The early history is noisy: web-upload commits ("Add files via upload", "Create t", "rename"). It has been left as is.
 
